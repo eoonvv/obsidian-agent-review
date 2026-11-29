@@ -141,15 +141,9 @@ button.air-primary:hover { opacity: 0.85; }
 .air-hunk-acts button.air-dark:hover { background-color: #EAEAEA; color: #333333; }
 .air-hunk-acts button:not(.mod-warning):not(.air-dark) { background-color: var(--interactive-normal); }
 .air-hunk-acts button:hover { opacity: 0.85; }
-/* edit mode: AI paragraphs + struck originals stay sharp (they're what gets picked), the rest fades (and is locked) */
+/* edit mode: agent changes keep their review colors and stay sharp (they're what gets picked), the rest fades (and is locked) */
 .markdown-source-view.mod-cm6 .cm-content > * { transition: opacity 0.2s; }
-.markdown-source-view.mod-cm6 .air-editing .cm-content > :not(.air-added):not(.air-hunk):not(.air-hunk-end) { opacity: 0.3; }
-.markdown-source-view.mod-cm6 .air-editing .cm-line.air-added,
-.markdown-source-view.mod-cm6 .air-editing .cm-line.air-added span {
-  color: var(--text-normal);
-  background-color: transparent;
-  box-shadow: none;
-}
+.markdown-source-view.mod-cm6 .air-editing .cm-content > :not(.air-added):not(.air-in-hunk):not(.air-table-in-hunk):not(.air-hunk):not(.air-hunk-end) { opacity: 0.3; }
 /* a picked paragraph: the chosen button stays, the other one dims */
 .air-marked .air-hunk-acts button:not(.is-active) { opacity: 0.25; }
 /* preview of the pick: Accept hides the original, Revert shows it as plain text (AI lines hidden) */

@@ -5,7 +5,7 @@ import { ChangeSet, EditorState, Line, Prec, Range, StateEffect, StateField, Tex
 import { Decoration, DecorationSet, EditorView, Panel, ViewPlugin, ViewUpdate, WidgetType, keymap, showPanel } from '@codemirror/view';
 import { App, editorInfoField, setIcon } from 'obsidian';
 import { diff, fine, headingBefore, lines, mirror, resolve, type Change, type Hunk } from './diff.ts';
-import type { Store } from './store';
+import type { Feedback, Store } from './store';
 import type { Settings } from './settings';
 
 type Review = { key: string | null; base: string | null; hunks: Hunk[]; big: boolean };
@@ -101,7 +101,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
    * Tables: whole rows, and removed rows go under the table — Live Preview draws the table
    * itself, so nothing placed inside it would show (added rows get tagged by tableRows instead).
    */
-  function detail(doc: Text, h: Hunk, pos: number, last: Line, ranges: Range<Decoration>[]) {
+  function detail(doc: Text, h: Hunk, pos: number, last: Line, ranges: Range<Decoration>[], hideDel = false) {
     const table = isTable(h.newText), gone: string[] = [];
     let p = pos;
     for (const s of fine(h.oldText.trim(), h.newText.trim(), !table)) {
@@ -115,6 +115,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
         continue;
       }
       const text = s.text.replace(/\n$/, '');
+      if (hideDel) continue;
       if (table) gone.push(text);
       else if (!s.line) ranges.push(Decoration.widget({ widget: new DelWidget(text, false), side: -1 }).range(p));
       else if (doc.lineAt(p).from === p) ranges.push(Decoration.widget({ widget: new DelWidget(text, true), block: true, side: -1 }).range(p));
@@ -137,8 +138,16 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
         ranges.push(Decoration.replace({ widget: new HunkWidget(h, mark, true), block: true }).range(line.from, last.to));
         continue;
       }
-      // ponytail: edit mode keeps the whole-paragraph view; inline pieces would sit in the text being typed
-      if (!e && last && h.oldText.trim()) { detail(doc, h, pos, last, ranges); continue; }
+      // A changed paragraph: only what changed, in review and edit mode alike (Accept picked: no struck pieces).
+      if (last && h.oldText.trim()) {
+        detail(doc, h, pos, last, ranges, mark === 'apply');
+        if (e) {
+          ranges.push(Decoration.widget({ widget: new EndWidget(h, mark), block: true, side: 1 }).range(last.to));
+          // the whole paragraph stays sharp in edit mode, not just its changed lines
+          for (let n = line.number; n <= last.number; n++) ranges.push(Decoration.line({ class: 'air-in-hunk' }).range(doc.line(n).from));
+        }
+        continue;
+      }
       const widget = new HunkWidget(h, mark, !!e && !last);
       const empty = !h.oldText.trim() && !widget.acts; // pure add outside the underline case: nothing to show above
       if (e && last) ranges.push(Decoration.widget({ widget: new EndWidget(h, mark), block: true, side: 1 }).range(last.to));
@@ -226,10 +235,11 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       const s = this.view.state, { hunks } = s.field(field), editing = !!s.field(editField);
       this.view.contentDOM.querySelectorAll('.cm-table-widget').forEach((w) => {
         w.querySelectorAll('.air-row-added').forEach((r) => r.removeClass('air-row-added'));
-        w.removeClass('air-table-added');
-        if (editing) return;
+        w.removeClass('air-table-added', 'air-table-in-hunk');
         let at: number;
         try { at = s.doc.lineAt(this.view.posAtDOM(w)).from; } catch { return; }
+        // edit mode: a table inside an agent change stays sharp (the fade is for what's locked)
+        if (editing && hunks.some((x) => x.newText.trim() && x.newStart <= at && at < x.newEnd)) w.addClass('air-table-in-hunk');
         // a brand-new table (pure insert, maybe with text around it): the whole table is the agent's
         if (hunks.some((x) => !x.oldText.trim() && x.newText.trim() && x.newStart <= at && at < x.newEnd)) return void w.addClass('air-table-added');
         const h = hunks.find((x) => x.oldText.trim() && x.newText.trim() && isTable(x.newText) && s.doc.lineAt(anchorOf(x)).from === at);
@@ -286,13 +296,26 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       view.dispatch({ changes: e.edits.invert(e.start), effects: setEdit.of(null) });
       return true;
     }
-    const { base, hunks } = view.state.field(field);
-    if (base === null) return false;
-    const doc = view.state.doc.toString();
-    const log = (h: Hunk, action: 'revert' | 'revise', ai: string, final: string) => store.logFeedback({
+    const s = settle(view.state);
+    if (!s) return false;
+    s.logs.forEach((l) => store.logFeedback(l));
+    view.dispatch({ changes: s.changes, effects: [setEdit.of(null), setBaseline.of({ key: e.key, base: s.newBase })] });
+    // Nothing left to review → turn the red dot off (only after an explicit user action).
+    if (view.state.field(field).hunks.length === 0) store.clear(e.key);
+    else if (s.newBase !== s.base) store.setBaseline(e.key, s.newBase);
+    return true;
+  }
+
+  /** What Done would do in `state`: doc changes (reverts), the new baseline, feedback to log. */
+  function settle(state: EditorState) {
+    const e = state.field(editField), { base, hunks } = state.field(field);
+    if (!e || base === null) return null;
+    const doc = state.doc.toString();
+    const logs: Feedback[] = [];
+    const log = (h: Hunk, action: 'revert' | 'revise', ai: string, final: string) => logs.push({
       file: e.key, action, heading: headingBefore(doc, anchorOf(h)), original: h.oldText.trim(), ai: ai.trim(), final: final.trim(),
     });
-    const changes = [];
+    const changes: Change[] = [];
     let newBase = base;
     // back to front: splicing the baseline never shifts the offsets of hunks still to do
     for (const h of [...hunks].reverse()) {
@@ -308,11 +331,28 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
         if (typed) log(h, 'revise', ai, h.newText);
       }
     }
-    view.dispatch({ changes, effects: [setEdit.of(null), setBaseline.of({ key: e.key, base: newBase })] });
-    // Nothing left to review → turn the red dot off (only after an explicit user action).
-    if (view.state.field(field).hunks.length === 0) store.clear(e.key);
-    else if (newBase !== base) store.setBaseline(e.key, newBase);
-    return true;
+    return { key: e.key, base, doc, changes, newBase, logs };
+  }
+
+  /**
+   * Edit mode ended without Done/Cancel (switched file, closed the tab, the agent wrote again):
+   * save it as Done would, from the state just before. The editor may now hold another doc, so
+   * reverts go to the file on disk — only if it still matches what I saw; else they stay under review.
+   */
+  async function autoDone(state: EditorState) {
+    const s = settle(state);
+    if (!s) return;
+    // by key, not editorInfoField: after a file switch that already points at the new file
+    const file = app.vault.getMarkdownFiles().find((f) => f.path.normalize('NFC') === s.key);
+    if (!file) return;
+    let final = s.doc;
+    if (s.changes.length) {
+      const after = ChangeSet.of(s.changes, s.doc.length).apply(state.doc).toString();
+      await app.vault.process(file, (data) => (data === s.doc ? (final = after) : data));
+    }
+    s.logs.filter((l) => l.action === 'revise' || final !== s.doc).forEach((l) => store.logFeedback(l));
+    if (diff(s.newBase, final).length === 0) await store.clear(s.key);
+    else if (s.newBase !== s.base) await store.setBaseline(s.key, s.newBase);
   }
 
   function reviewBar(view: EditorView): Panel {
@@ -352,6 +392,8 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     ref = store.on('changed', () => this.load());
     constructor(readonly view: EditorView) { this.load(); }
     update(u: ViewUpdate) {
+      if (u.startState.field(editField) && !u.state.field(editField) && !u.transactions.some((tr) => tr.effects.some((e) => e.is(setEdit))))
+        void autoDone(u.startState);
       if (keyOf(this.view.state) !== this.key) return void this.load();
       // Persist baselines that mirror() changed while I typed (not ones set via setBaseline).
       const v = u.state.field(field), pv = u.startState.field(field);
@@ -369,7 +411,11 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       if (v.key === key && v.base === base) return;
       if (key) this.view.dispatch({ effects: setBaseline.of({ key, base }) });
     }
-    destroy() { this.dead = true; store.offref(this.ref); }
+    destroy() {
+      this.dead = true;
+      store.offref(this.ref);
+      if (this.view.state.field(editField)) void autoDone(this.view.state); // tab closed mid-edit
+    }
   });
 
   return { extension: [field, editField, deco, tableRows, lock, editKeys, panel, loader], jump };
