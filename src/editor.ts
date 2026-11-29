@@ -230,6 +230,8 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
         if (editing) return;
         let at: number;
         try { at = s.doc.lineAt(this.view.posAtDOM(w)).from; } catch { return; }
+        // a brand-new table (pure insert, maybe with text around it): the whole table is the agent's
+        if (hunks.some((x) => !x.oldText.trim() && x.newText.trim() && x.newStart <= at && at < x.newEnd)) return void w.addClass('air-table-added');
         const h = hunks.find((x) => x.oldText.trim() && x.newText.trim() && isTable(x.newText) && s.doc.lineAt(anchorOf(x)).from === at);
         if (!h) return;
         const added: number[] = [];
@@ -360,6 +362,9 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       const key = (this.key = keyOf(this.view.state));
       const base = key ? await store.baselineFor(key) : null;
       if (this.dead || key !== keyOf(this.view.state)) return; // closed or switched file while reading
+      // A table cell's inline editor shares the file's info but holds only the cell text: no baseline, no review.
+      // Checked after the await: Obsidian builds the cell editor first and only then puts it in the cell.
+      if (this.view.dom.parentElement?.closest('.cm-editor')) return;
       const v = this.view.state.field(field);
       if (v.key === key && v.base === base) return;
       if (key) this.view.dispatch({ effects: setBaseline.of({ key, base }) });

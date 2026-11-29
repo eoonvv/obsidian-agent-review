@@ -67,8 +67,9 @@ button.air-primary:hover { opacity: 0.85; }
 .markdown-source-view.mod-cm6 .air-ins,
 .markdown-source-view.mod-cm6 .air-ins span { color: var(--air-add); background-color: var(--air-add-bg); }
 .air-del { color: var(--air-del); text-decoration: line-through; }
-.cm-table-widget tr.air-row-added > *,
-.cm-table-widget.air-table-added :is(td, th) { color: var(--air-add); background-color: var(--air-add-bg); }
+/* .markdown-source-view + tr > beats Obsidian's ".markdown-rendered tbody tr > td:nth-child(2n+2)" column tint */
+.markdown-source-view.mod-cm6 .cm-table-widget tr.air-row-added > *,
+.markdown-source-view.mod-cm6 .cm-table-widget.air-table-added tr > :is(td, th) { color: var(--air-add); background-color: var(--air-add-bg); }
 /* old (pre-AI) text: red strikethrough block above the new text */
 .air-hunk { margin: var(--size-4-1) 0; }
 .air-old {
