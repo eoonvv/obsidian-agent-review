@@ -30,6 +30,9 @@ export default class AgentReview extends Plugin {
 
     const review = reviewExtension(this.app, this.store, () => this.settings);
     this.registerEditorExtension(review.extension);
+    // lets the editor tell Obsidian's table menu edits (no userEvent) from file reloads
+    this.registerDomEvent(window, 'pointerdown', review.touch, { capture: true });
+    this.registerDomEvent(window, 'keydown', review.touch, { capture: true });
     // Obsidian's Editor wraps a CM6 EditorView at `.cm` (undocumented but stable and widely used).
     const cmOf = (editor: Editor) => (editor as unknown as { cm: EditorView }).cm;
     this.addCommand({ id: 'next-change', name: 'Go to next agent change', editorCallback: (e) => review.jump(cmOf(e), 1) });

@@ -1,10 +1,10 @@
 // CodeMirror 6 side: paints the diff between baseline and the open note
 // (Live Preview + source mode), per-paragraph Accept / Revert / Edit,
 // an edit mode (AI paragraphs editable, the rest faded + locked) and a review bar on top.
-import { ChangeSet, EditorState, Line, Prec, Range, StateEffect, StateField, Text } from '@codemirror/state';
+import { ChangeSet, EditorState, Line, Prec, Range, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, Panel, ViewPlugin, ViewUpdate, WidgetType, keymap, showPanel } from '@codemirror/view';
 import { App, editorInfoField, setIcon } from 'obsidian';
-import { diff, fine, headingBefore, lines, mirror, resolve, type Change, type Hunk } from './diff.ts';
+import { diff, fine, headingBefore, lines, mirror, resolve, splitLines, type Change, type Hunk } from './diff.ts';
 import type { Feedback, Store } from './store';
 import type { Settings } from './settings';
 
@@ -174,6 +174,20 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     return { key, base, hunks, big };
   }
 
+  /**
+   * Obsidian's table menu (delete row, move column…) swaps in a rebuilt table with no userEvent,
+   * so it looks like a reload. Tell it apart: one change, table → table, right after I clicked or typed.
+   * ponytail: 1s "just touched" window; an agent write landing on a table within 1s of a click would count as mine
+   */
+  let touched = 0;
+  const touch = () => { touched = Date.now(); };
+  function tableMenu(tr: Transaction) {
+    if (!tr.docChanged || tr.annotation(Transaction.userEvent) !== undefined || Date.now() - touched > 1000) return false;
+    let n = 0, ok = true;
+    tr.changes.iterChanges((from, to, _f, _t, ins) => { n++; ok &&= isTable(tr.startState.doc.sliceString(from, to)) && isTable(ins.toString()); });
+    return n === 1 && ok;
+  }
+
   const field = StateField.define<Review>({
     create: (state) => compute(state, null, null),
     update(v, tr) {
@@ -183,9 +197,11 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       // Only real keyboard/mouse edits: NOT undo/redo (undoing a 되돌리기 would silently
       // approve the AI text), NOT Obsidian reloading the file after Claude wrote it.
       let base = v.base;
-      if (base !== null && !v.big && MIRRORED.some((ev) => tr.isUserEvent(ev))) {
-        const changes: Change[] = [];
+      const menu = tableMenu(tr);
+      if (base !== null && !v.big && (menu || MIRRORED.some((ev) => tr.isUserEvent(ev)))) {
+        let changes: Change[] = [];
         tr.changes.iterChanges((from, to, _f, _t, ins) => changes.push({ from, to, insert: ins.toString() }));
+        if (menu) changes = splitLines(tr.startState.doc.toString(), changes[0]);
         base = mirror(base, v.hunks, changes);
       }
       return compute(tr.state, v.key, base);
@@ -205,7 +221,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       // Switched file, or the file changed on disk (Claude wrote again): leave edit mode, keep the text.
       if (keyOf(tr.state) !== v.key) return null;
       if (!tr.docChanged) return v;
-      if (!USER.some((ev) => tr.isUserEvent(ev))) return null;
+      if (!USER.some((ev) => tr.isUserEvent(ev)) && !tableMenu(tr)) return null;
       return { ...v, edits: v.edits.compose(tr.changes), marks: v.marks.map((m) => ({ ...m, pos: tr.changes.mapPos(m.pos, -1) })) };
     },
     provide: (f) => EditorView.editorAttributes.from(f, (v): Record<string, string> => (v ? { class: 'air-editing' } : {})),
@@ -213,7 +229,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
 
   /** In edit mode my own edits may only touch AI paragraphs; the faded rest is locked. */
   const lock = EditorState.transactionFilter.of((tr) => {
-    if (!tr.docChanged || !tr.startState.field(editField) || !USER.some((ev) => tr.isUserEvent(ev))) return tr;
+    if (!tr.docChanged || !tr.startState.field(editField) || !(USER.some((ev) => tr.isUserEvent(ev)) || tableMenu(tr))) return tr;
     const hunks = tr.startState.field(field).hunks;
     let ok = true;
     tr.changes.iterChangedRanges((a, b) => { if (!hunks.some((h) => a >= h.newStart && b <= h.newEnd)) ok = false; });
@@ -418,5 +434,5 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     }
   });
 
-  return { extension: [field, editField, deco, tableRows, lock, editKeys, panel, loader], jump };
+  return { extension: [field, editField, deco, tableRows, lock, editKeys, panel, loader], jump, touch };
 }

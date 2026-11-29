@@ -166,13 +166,60 @@ export type Change = { from: number; to: number; insert: string };
 export function mirror(base: string, hunks: Hunk[], changes: Change[]): string {
   const edits: Change[] = [];
   for (const c of changes) {
-    if (hunks.some((h) => c.from < h.newEnd && c.to > h.newStart)) continue; // touches a hunk
+    const h = hunks.find((x) => c.from < x.newEnd && c.to > x.newStart);
+    if (h) { const e = mirrorInHunk(h, c); if (e) edits.push(e); continue; } // touches a hunk
     let prev: Hunk | undefined;
     for (const h of hunks) if (h.newEnd <= c.from) prev = h;
     const d = prev ? prev.oldEnd - prev.newEnd : 0; // doc → baseline offset shift
     edits.push({ from: c.from + d, to: c.to + d, insert: c.insert });
   }
   return edits.sort((x, y) => y.from - x.from).reduce((s, e) => splice(s, e.from, e.to, e.insert), base);
+}
+
+/** Line offsets: starts(L)[k] = where line k begins, last = total length. */
+const starts = (L: string[]) => { const o = [0]; for (const l of L) o.push(o[o.length - 1] + l.length); return o; };
+
+/** Line identity for matching. Table rows ignore padding: Obsidian re-pads every row when a table is edited. */
+const rowKey = (l: string) => (l.trim().startsWith('|') ? l.trim().replace(/\s*\|\s*/g, '|').replace(/-{3,}/g, '---') : l.replace(/\n$/, ''));
+
+/**
+ * An edit inside a hunk that only touches lines the agent didn't change (same on both sides,
+ * e.g. an original table row I deleted) → the same edit in baseline terms, so it isn't shown as
+ * the agent's. Whole lines are replaced: a re-padded table row has different offsets. Else null.
+ */
+function mirrorInHunk(h: Hunk, c: Change): Change | null {
+  if (c.from < h.newStart || c.to > h.newEnd) return null;
+  const N = lines(h.newText), O = lines(h.oldText), ns = starts(N), os = starts(O);
+  const from = c.from - h.newStart, to = c.to - h.newStart;
+  const at = (p: number) => { let k = 0; while (k + 1 < N.length && ns[k + 1] <= p) k++; return k; };
+  const a = at(from), b = to > from ? at(to - 1) : a;
+  const old = new Map<number, number>(); // new line → its unchanged old line
+  let oi = 0;
+  for (const r of ops(O.map(rowKey), N.map(rowKey))) if ('eq' in r) old.set(r.eq, oi++); else oi += r.del.length;
+  const oa = old.get(a), ob = old.get(b);
+  if (oa === undefined || ob === undefined) return null;
+  for (let k = a; k <= b; k++) if (old.get(k) !== oa + (k - a)) return null;
+  const seg = N.slice(a, b + 1).join('');
+  return { from: h.oldStart + os[oa], to: h.oldStart + os[ob + 1], insert: seg.slice(0, from - ns[a]) + c.insert + seg.slice(to - ns[a]) };
+}
+
+/**
+ * One big change → per-line changes. Obsidian's table menu (delete row, move column…) replaces
+ * the whole table; split, the untouched rows drop out and mirror() can place the rest.
+ */
+export function splitLines(before: string, c: Change): Change[] {
+  const A = lines(before.slice(c.from, c.to)), B = lines(c.insert), oa = starts(A);
+  const out: Change[] = [];
+  let i = 0, j = 0;
+  for (const r of ops(A.map(rowKey), B.map(rowKey))) {
+    if ('eq' in r) { // same row, maybe re-padded: its own one-line change
+      if (A[i] !== B[r.eq]) out.push({ from: c.from + oa[i], to: c.from + oa[i + 1], insert: B[r.eq] });
+      i++; j = r.eq + 1; continue;
+    }
+    out.push({ from: c.from + oa[i], to: c.from + oa[i + r.del.length], insert: B.slice(j, j + r.add.length).join('') });
+    i += r.del.length; j += r.add.length;
+  }
+  return out;
 }
 
 /**
@@ -217,9 +264,8 @@ export function fine(oldText: string, newText: string, words = true): Seg[] {
     else out.push({ op, text, line });
   };
   const strip = (l: string) => l.replace(/\n$/, '');
-  // Table rows compare without padding: Obsidian re-pads every row when a table is edited,
-  // which would otherwise make the whole table "removed + added" for a one-cell change.
-  const key = (l: string) => (words || !l.trim().startsWith('|') ? strip(l) : l.trim().replace(/\s*\|\s*/g, '|').replace(/-{3,}/g, '---'));
+  // Table rows compare without padding (rowKey), or a one-cell change would show the whole table "removed + added".
+  const key = (l: string) => (words ? strip(l) : rowKey(l));
   for (const r of ops(A.map(key), B.map(key))) {
     if ('eq' in r) { push('=', B[r.eq], true); continue; }
     if (words && r.del.length === r.add.length) r.del.forEach((d, k) => pair(A[d], B[r.add[k]]));

@@ -1,6 +1,6 @@
 // Run: node src/diff.test.ts   (Node ≥ 23 runs TypeScript directly)
 import assert from 'node:assert/strict';
-import { diff, fine, headingBefore, mirror, resolve, splitBlocks, type Hunk } from './diff.ts';
+import { diff, fine, headingBefore, mirror, resolve, splitBlocks, splitLines, type Hunk } from './diff.ts';
 
 // Replace ranges right-to-left so earlier offsets stay valid.
 const applyAll = (base: string, hs: Hunk[]) =>
@@ -171,8 +171,23 @@ console.log('heading ok');
     const b2r = mirror(base, hs, [{ from: pos, to, insert: ins }]);
     const inside = hs.some((h) => pos < h.newEnd && to > h.newStart);
     if (!inside) assert.equal(diff(b2r, d2).length, 3, `run ${run}: outside edit must not add hunks`);
-    else assert.equal(b2r, base, `run ${run}: inside edit must not touch baseline`);
+    // inside: lines the agent didn't change go into the baseline — never more hunks than leaving it alone
+    // (deleting a blank line can merge two paragraphs into one hunk either way)
+    else assert.ok(diff(b2r, d2).length <= diff(base, d2).length, `run ${run}: inside edit must not add hunks`);
   }
+
+  // Obsidian's table menu deletes an original row from a table the agent added a row to:
+  // the whole table is replaced (and re-padded); only the agent's row stays a change.
+  const tb = 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nend\n';
+  const td = 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n\nend\n';
+  const th = diff(tb, td);
+  const tFrom = td.indexOf('| a'), tTo = td.indexOf('\n\nend');
+  const rebuilt = '| a   | b |\n| --- | --- |\n| 3   | 4 |\n| 5   | 6 |';
+  const td2 = td.slice(0, tFrom) + rebuilt + td.slice(tTo);
+  const tb2 = mirror(tb, th, splitLines(td, { from: tFrom, to: tTo, insert: rebuilt }));
+  const left = diff(tb2, td2);
+  assert.equal(left.length, 1);
+  assert.equal(fine(left[0].oldText.trim(), left[0].newText.trim(), false).filter((x) => x.op !== '=').map((x) => x.op + x.text).join(''), '+| 5   | 6 |');
 }
 console.log('mirror ok');
 
