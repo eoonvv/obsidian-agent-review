@@ -1,0 +1,10 @@
+{
+  "id": "agent-review",
+  "name": "Agent Review",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Review, accept, edit or revert changes an agent made to your notes.",
+  "author": "Eonbi Hong",
+  "authorUrl": "https://github.com/eoonvv",
+  "isDesktopOnly": true
+}

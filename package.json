@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-agent-review",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && esbuild main.ts --bundle --format=cjs --target=es2020 --platform=node --external:obsidian --external:electron --external:@codemirror/* --outfile=main.js",
+    "dev": "esbuild main.ts --bundle --format=cjs --target=es2020 --platform=node --external:obsidian --external:electron --external:@codemirror/* --outfile=main.js --sourcemap=inline --watch",
+    "test": "node hooks/snapshot.test.mjs && node src/diff.test.ts",
+    "install-vault": "node scripts/install.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "obsidian": "latest",
+    "typescript": "^5.6.0"
+  },
+  "type": "module"
+}

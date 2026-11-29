@@ -1,0 +1,5 @@
+node_modules/
+main.js
+test-vault/
+data.json
+docs/

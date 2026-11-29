@@ -1,0 +1,163 @@
+/* review colors */
+body {
+  --air-del: #FF3F5B;
+  --air-add: #671FFF;
+  --air-add-bg: #F3EDFF;
+  --air-dark: #333333;
+  --air-line: #C3A7FD; /* edit-mode underline */
+}
+/* the light lavender would glare on a dark background */
+body.theme-dark { --air-add-bg: rgba(103, 31, 255, 0.18); }
+
+.air-panel-head {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin-bottom: var(--size-4-2);
+}
+.air-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--background-modifier-border);
+  margin-bottom: var(--size-4-2);
+}
+.air-info { cursor: pointer; }
+.air-info:hover .air-name { color: var(--text-accent); }
+.air-name { font-weight: var(--font-semibold); }
+.air-meta { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.air-badge {
+  margin-left: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+}
+/* "black" = the text color, so it flips to white in dark mode instead of vanishing */
+.air-badge,
+button.air-dark {
+  background: var(--air-dark);
+  color: #fff;
+}
+button.air-dark:hover { opacity: 0.85; }
+button.air-primary,
+button.air-primary:hover { background: var(--air-add); color: #fff; }
+button.air-primary:hover { opacity: 0.85; }
+/* panel rows: same colors as the edit-mode Accept / Revert buttons */
+.air-row button.air-primary,
+.air-row button.air-primary:hover { background: #F3EDFF; color: var(--air-add); }
+.air-row button.air-dark,
+.air-row button.air-dark:hover { background: #EAEAEA; color: #333333; }
+/* the file open in the editor */
+.air-row.air-row-active { border-color: var(--air-add); }
+.air-btns { display: flex; gap: var(--size-4-2); }
+.air-btns button { flex: 1; }
+
+/* ---- in-editor diff ---- */
+/* new (agent) text: purple text on a light purple background  */
+.markdown-source-view.mod-cm6 .cm-line.air-added,
+.markdown-source-view.mod-cm6 .cm-line.air-added span {
+  color: var(--air-add);
+}
+.markdown-source-view.mod-cm6 .cm-line.air-added {
+  background-color: var(--air-add-bg);
+}
+/* inside a changed paragraph: just the words / table rows that changed */
+.markdown-source-view.mod-cm6 .air-ins,
+.markdown-source-view.mod-cm6 .air-ins span { color: var(--air-add); background-color: var(--air-add-bg); }
+.air-del { color: var(--air-del); text-decoration: line-through; }
+.cm-table-widget tr.air-row-added > *,
+.cm-table-widget.air-table-added :is(td, th) { color: var(--air-add); background-color: var(--air-add-bg); }
+/* old (pre-AI) text: red strikethrough block above the new text */
+.air-hunk { margin: var(--size-4-1) 0; }
+.air-old {
+  color: var(--air-del);
+  text-decoration: line-through;
+  white-space: pre-wrap;
+}
+.air-label {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+/* review bar on top of the editor */
+.air-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.air-bar-count { font-weight: var(--font-semibold); margin-right: auto; }
+.air-bar-group { display: flex; gap: var(--size-4-1); }
+.air-bar button { font-size: var(--font-ui-small); }
+
+/* edit mode: green underline under each paragraph under review; Accept/Revert sit on it,
+   in the right margin (the line runs on under them) */
+.air-hunk, .air-hunk-end { position: relative; }
+/* Obsidian clips block widgets (contain: paint) — that would hide buttons in the margin */
+.markdown-source-view.mod-cm6 .cm-content > :is(.air-hunk, .air-hunk-end)[contenteditable=false] { contain: none !important; }
+.air-underline { display: none; }
+.air-editing .air-underline {
+  display: block;
+  position: relative;
+  height: 2px;
+  margin-top: var(--size-4-1);
+  background: var(--air-line);
+  width: calc(100% + var(--size-4-2) + 2 * var(--size-4-8) + var(--size-4-1));
+}
+.air-hunk-acts {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--size-4-1));
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.air-hunk-acts .air-label { margin-right: var(--size-4-2); white-space: nowrap; }
+/* no AI text below (deleted / Revert picked): underline at the bottom, tall enough for the buttons */
+.air-editing .air-has-acts {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--size-4-8) + var(--size-4-2) + 2px);
+}
+.air-editing .air-has-acts .air-underline { margin-top: auto; }
+.air-hunk-acts button {
+  width: var(--size-4-8);
+  height: var(--size-4-8);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-s);
+}
+.air-hunk-acts button.mod-warning,
+.air-hunk-acts button.mod-warning:hover { background-color: #F3EDFF; color: #671FFF; }
+.air-hunk-acts button.air-dark,
+.air-hunk-acts button.air-dark:hover { background-color: #EAEAEA; color: #333333; }
+.air-hunk-acts button:not(.mod-warning):not(.air-dark) { background-color: var(--interactive-normal); }
+.air-hunk-acts button:hover { opacity: 0.85; }
+/* edit mode: AI paragraphs + struck originals stay sharp (they're what gets picked), the rest fades (and is locked) */
+.markdown-source-view.mod-cm6 .cm-content > * { transition: opacity 0.2s; }
+.markdown-source-view.mod-cm6 .air-editing .cm-content > :not(.air-added):not(.air-hunk):not(.air-hunk-end) { opacity: 0.3; }
+.markdown-source-view.mod-cm6 .air-editing .cm-line.air-added,
+.markdown-source-view.mod-cm6 .air-editing .cm-line.air-added span {
+  color: var(--text-normal);
+  background-color: transparent;
+  box-shadow: none;
+}
+/* a picked paragraph: the chosen button stays, the other one dims */
+.air-marked .air-hunk-acts button:not(.is-active) { opacity: 0.25; }
+/* preview of the pick: Accept hides the original, Revert shows it as plain text (AI lines hidden) */
+.air-marked-apply .air-old { display: none; }
+.air-editing .air-marked-revert .air-old { opacity: 1; text-decoration: none; color: var(--text-normal); }
+.air-hunk-acts button.is-active { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--text-muted); }
+
+/* deleted pending files */
+.air-row-deleted .air-name { color: var(--text-muted); text-decoration: line-through; }
+.air-badge.air-badge-muted { background: var(--background-modifier-border); color: var(--text-muted); }
+
+.air-row-rules { border-color: var(--text-normal); }
