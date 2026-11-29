@@ -217,7 +217,10 @@ export function fine(oldText: string, newText: string, words = true): Seg[] {
     else out.push({ op, text, line });
   };
   const strip = (l: string) => l.replace(/\n$/, '');
-  for (const r of ops(A.map(strip), B.map(strip))) {
+  // Table rows compare without padding: Obsidian re-pads every row when a table is edited,
+  // which would otherwise make the whole table "removed + added" for a one-cell change.
+  const key = (l: string) => (words || !l.trim().startsWith('|') ? strip(l) : l.trim().replace(/\s*\|\s*/g, '|').replace(/-{3,}/g, '---'));
+  for (const r of ops(A.map(key), B.map(key))) {
     if ('eq' in r) { push('=', B[r.eq], true); continue; }
     if (words && r.del.length === r.add.length) r.del.forEach((d, k) => pair(A[d], B[r.add[k]]));
     else { push('-', r.del.map((d) => A[d]).join(''), true); push('+', r.add.map((a) => B[a]).join(''), true); }

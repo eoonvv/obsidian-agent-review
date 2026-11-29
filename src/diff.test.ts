@@ -209,6 +209,9 @@ console.log('resolve property ok');
   // a table row added: only that row
   assert.equal(show('| a | b |\n|---|---|\n| 1 | 2 |', '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |', false),
     '"| a | b |\\n" "|---|---|\\n" "| 1 | 2 |\\n" +"| 3 | 4 |"');
+  // Obsidian re-padded the table + a row added: still only that row
+  assert.equal(show('| a | b |\n|---|---|\n| 1 | 2 |', '| a   | b |\n| --- | ----- |\n| 1   | 2 |\n| 333 | 4 |', false),
+    '"| a   | b |\\n" "| --- | ----- |\\n" "| 1   | 2 |\\n" +"| 333 | 4 |"');
   // one word deleted
   assert.equal(show('오늘은 매우 좋은 날', '오늘은 좋은 날'), '"오늘은" " " -"매우 " "좋은" " " "날"');
   // mostly rewritten line → whole old line / whole new line
