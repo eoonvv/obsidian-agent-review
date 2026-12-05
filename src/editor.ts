@@ -383,6 +383,12 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     const edit = acts.createEl('button', { text: 'Edit', cls: 'air-dark' });
     edit.onClickEvent(() => startEdit(view));
     const editActs = dom.createDiv({ cls: 'air-bar-group' });
+    for (const [dir, icon, label] of [[-1, 'arrow-up', 'Previous change'], [1, 'arrow-down', 'Next change']] as const) {
+      const b = editActs.createEl('button', { cls: 'air-bar-nav', attr: { 'aria-label': label } });
+      setIcon(b, icon);
+      b.onClickEvent(() => jump(view, dir));
+    }
+    const pos = editActs.createSpan({ cls: 'air-bar-pos' });
     editActs.createEl('button', { text: 'Cancel (Esc)' }).onClickEvent(() => finishEdit(view, false));
     editActs.createEl('button', { text: 'Done (⌘↵)', cls: 'air-primary' }).onClickEvent(() => finishEdit(view, true));
     const render = (s: EditorState) => {
@@ -444,6 +450,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     destroy() {
       this.dead = true;
       store.offref(this.ref);
+      store.offref(this.off);
       if (this.view.state.field(editField)) void autoDone(this.view.state); // tab closed mid-edit
     }
   });

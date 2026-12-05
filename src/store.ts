@@ -143,6 +143,7 @@ export class Store extends Events {
 
   /** Accept the AI version as-is: forget the baseline. */
   async clear(key: string) {
+    this.trigger('override', key); // an editor in edit mode on this file drops it first
     window.clearTimeout(this.timers.get(key));
     this.timers.delete(key);
     this.mem.delete(key);
@@ -153,6 +154,7 @@ export class Store extends Events {
 
   /** Throw the AI version away: restore the pre-AI original (or trash an AI-created file). */
   async revertAll(key: string) {
+    this.trigger('override', key); // before the file write: the reload must not auto-save edit mode
     const entry = this.pending[key];
     const file = this.fileFor(key);
     if (!entry) return;
