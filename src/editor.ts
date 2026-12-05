@@ -20,7 +20,7 @@ const setBaseline = StateEffect.define<{ key: string; base: string | null }>();
  * A pick is keyed by its hunk's anchorOf() position, mapped through my typing.
  */
 type Mark = { pos: number; act: 'apply' | 'revert' };
-type Edit = { key: string; start: Text; hunks: Hunk[]; edits: ChangeSet; marks: Mark[] };
+type Edit = { key: string; start: Text; base: string; hunks: Hunk[]; edits: ChangeSet; marks: Mark[] };
 const setEdit = StateEffect.define<Edit | null>();
 const toggleMark = StateEffect.define<Mark>();
 const USER = ['input', 'delete', 'move', 'undo', 'redo'];
@@ -295,7 +295,7 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
   function startEdit(view: EditorView) {
     const v = view.state.field(field);
     if (!v.key || !v.hunks.length) return;
-    view.dispatch({ effects: setEdit.of({ key: v.key, start: view.state.doc, hunks: v.hunks, edits: ChangeSet.empty(view.state.doc.length), marks: [] }) });
+    view.dispatch({ effects: setEdit.of({ key: v.key, start: view.state.doc, base: v.base!, hunks: v.hunks, edits: ChangeSet.empty(view.state.doc.length), marks: [] }) });
     view.focus();
   }
 
@@ -309,7 +309,9 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     const e = view.state.field(editField);
     if (!e) return false;
     if (!save) {
-      view.dispatch({ changes: e.edits.invert(e.start), effects: setEdit.of(null) });
+      // my typing in unchanged words went into the baseline (mirror()): put that back too
+      view.dispatch({ changes: e.edits.invert(e.start), effects: [setEdit.of(null), setBaseline.of({ key: e.key, base: e.base })] });
+      store.mirrorBaseline(e.key, e.base);
       return true;
     }
     const s = settle(view.state);
@@ -334,11 +336,13 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     const changes: Change[] = [];
     let newBase = base;
     // back to front: splicing the baseline never shifts the offsets of hunks still to do
-    for (const h of [...hunks].reverse()) {
+    // what the agent changed in a hunk; my edits to its unchanged words don't count (mirror() took them)
+    const agent = (x: Hunk) => fine(x.oldText.trim(), x.newText.trim()).filter((s) => s.op !== '=').map((s) => s.op + s.text).join('\0');
+    for (const [i, h] of [...hunks.entries()].reverse()) {
       const act = markOf(e, h);
-      // the baseline is frozen in edit mode, so oldStart/oldText identify the original hunk
-      const was = e.hunks.find((x) => x.oldStart === h.oldStart && x.oldText === h.oldText);
-      const ai = was?.newText ?? h.newText, typed = ai !== h.newText;
+      // mirror() may have changed oldText, so same count → same hunk by position
+      const was = e.hunks.length === hunks.length ? e.hunks[i] : e.hunks.find((x) => x.oldStart === h.oldStart && x.oldText === h.oldText);
+      const ai = was?.newText ?? h.newText, typed = !!was && agent(was) !== agent(h);
       if (act === 'revert') {
         changes.push({ from: h.newStart, to: h.newEnd, insert: resolve(base, doc, h, 'revert').insert ?? '' });
         log(h, 'revert', ai, '');

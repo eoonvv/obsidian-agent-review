@@ -189,6 +189,14 @@ console.log('heading ok');
   assert.equal(left.length, 1);
   assert.equal(fine(left[0].oldText.trim(), left[0].newText.trim(), false).filter((x) => x.op !== '=').map((x) => x.op + x.text).join(''), '+| 5   | 6 |');
 }
+// my edit to a word the agent didn't touch, inside its paragraph → baseline; next to its words → the agent's
+{
+  const base = '오늘은 회의에서 논의했다. 다음 주까지.\n', doc = '오늘은 팀 회의에서 논의했다. 다음 주까지.\n';
+  const hs = diff(base, doc), at = doc.indexOf('다음');
+  assert.equal(mirror(base, hs, [{ from: at, to: at + 2, insert: '이번' }]), '오늘은 회의에서 논의했다. 이번 주까지.\n');
+  const t = doc.indexOf('팀') + 1; // typing right after the agent's word
+  assert.equal(mirror(base, hs, [{ from: t, to: t, insert: '장' }]), base);
+}
 console.log('mirror ok');
 
 // --- property: on random edits, resolving ANY one hunk with ANY action removes exactly that hunk

@@ -167,7 +167,7 @@ export function mirror(base: string, hunks: Hunk[], changes: Change[]): string {
   const edits: Change[] = [];
   for (const c of changes) {
     const h = hunks.find((x) => c.from < x.newEnd && c.to > x.newStart);
-    if (h) { const e = mirrorInHunk(h, c); if (e) edits.push(e); continue; } // touches a hunk
+    if (h) { const e = mirrorInHunk(h, c) ?? mirrorWords(h, c); if (e) edits.push(e); continue; } // touches a hunk
     let prev: Hunk | undefined;
     for (const h of hunks) if (h.newEnd <= c.from) prev = h;
     const d = prev ? prev.oldEnd - prev.newEnd : 0; // doc → baseline offset shift
@@ -201,6 +201,31 @@ function mirrorInHunk(h: Hunk, c: Change): Change | null {
   for (let k = a; k <= b; k++) if (old.get(k) !== oa + (k - a)) return null;
   const seg = N.slice(a, b + 1).join('');
   return { from: h.oldStart + os[oa], to: h.oldStart + os[ob + 1], insert: seg.slice(0, from - ns[a]) + c.insert + seg.slice(to - ns[a]) };
+}
+
+/**
+ * An edit inside a hunk that only touches words the agent didn't change (fine()'s '=' parts,
+ * e.g. fixing a typo next to the agent's words) → the same edit in baseline terms. An edit
+ * touching or right next to the agent's words ('+'/'-') stays the agent's. Else null.
+ */
+function mirrorWords(h: Hunk, c: Change): Change | null {
+  const lo = h.oldText.length - h.oldText.trimStart().length, ln = h.newText.length - h.newText.trimStart().length;
+  let o = h.oldStart + lo, n = h.newStart + ln;
+  const segs = fine(h.oldText.trim(), h.newText.trim());
+  for (let k = 0; k < segs.length; k++) {
+    const s = segs[k], len = s.text.length;
+    if (s.op === '-') { o += len; continue; }
+    if (s.op === '+') { n += len; continue; }
+    // merge the run of '=' segments, then: does the edit sit inside it, away from changed words?
+    let end = k, eqLen = len;
+    while (segs[end + 1]?.op === '=') eqLen += segs[++end].text.length;
+    const touchesPrev = k > 0 && c.from === n, touchesNext = end < segs.length - 1 && c.to === n + eqLen;
+    const same = h.oldText.slice(o - h.oldStart, o - h.oldStart + eqLen) === h.newText.slice(n - h.newStart, n - h.newStart + eqLen);
+    if (same && c.from >= n && c.to <= n + eqLen && !touchesPrev && !touchesNext)
+      return { from: o + c.from - n, to: o + c.to - n, insert: c.insert };
+    o += eqLen; n += eqLen; k = end;
+  }
+  return null;
 }
 
 /**
