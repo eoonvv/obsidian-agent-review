@@ -55,8 +55,9 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
    */
   function underline(view: EditorView, host: HTMLElement, h: Hunk, mark?: Mark['act']) {
     const acts = host.createDiv({ cls: 'air-underline' }).createDiv({ cls: 'air-hunk-acts' });
+    // under the line, not beside the buttons: a long last line would run into it
     const label = !h.oldText.trim() ? 'Added by agent' : !h.newText.trim() ? 'Deleted by agent' : '';
-    if (label) acts.createSpan({ cls: 'air-label', text: label });
+    if (label) host.createDiv({ cls: 'air-label air-label-below', text: label });
     const btn = (label: string, icon: string, cls: string, act: Mark['act']) => {
       const b = acts.createEl('button', { cls: act === mark ? `${cls} is-active` : cls, attr: { 'aria-label': label } });
       setIcon(b, icon);
@@ -390,6 +391,9 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
       acts.toggle(!editing);
       edit.toggle(!v.big && v.hunks.length > 0);
       editActs.toggle(editing);
+      // the hunk the cursor is in, or the last one above it (hunks are sorted, never overlap)
+      const at = s.selection.main.head, n = v.hunks.filter((h) => h.newStart <= at).length;
+      pos.setText(`${n || '–'}/${v.hunks.length} agent change${v.hunks.length === 1 ? '' : 's'}`);
     };
     render(view.state);
     return { dom, top: true, update: (u) => render(u.state) };
@@ -410,6 +414,12 @@ export function reviewExtension(app: App, store: Store, settings: () => Settings
     key: string | null = null;
     dead = false;
     ref = store.on('changed', () => this.load());
+    // Accept all / Revert all from the panel overrides edit mode: leave it without Done/Cancel,
+    // so autoDone and Cancel can't write the old baseline back.
+    // ponytail: my typing in edit mode stays as-is (Accept all keeps it, Revert all reverts to the mirrored original)
+    off = store.on('override', (key: unknown) => {
+      if (this.view.state.field(editField)?.key === key) this.view.dispatch({ effects: setEdit.of(null) });
+    });
     constructor(readonly view: EditorView) { this.load(); }
     update(u: ViewUpdate) {
       if (u.startState.field(editField) && !u.state.field(editField) && !u.transactions.some((tr) => tr.effects.some((e) => e.is(setEdit))))

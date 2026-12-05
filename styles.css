@@ -95,6 +95,9 @@ button.air-primary:hover { opacity: 0.85; }
 .air-bar-count { font-weight: var(--font-semibold); margin-right: auto; }
 .air-bar-group { display: flex; gap: var(--size-4-1); }
 .air-bar button { font-size: var(--font-ui-small); }
+.air-bar-group { align-items: center; }
+.air-bar button.air-bar-nav { padding: 0 var(--size-4-1); }
+.air-bar-pos { color: var(--text-muted); margin: 0 var(--size-4-2) 0 var(--size-4-1); white-space: nowrap; }
 
 /* edit mode: green underline under each paragraph under review; Accept/Revert sit on it,
    in the right margin (the line runs on under them) */
@@ -118,7 +121,8 @@ button.air-primary:hover { opacity: 0.85; }
   align-items: center;
   gap: var(--size-4-1);
 }
-.air-hunk-acts .air-label { margin-right: var(--size-4-2); white-space: nowrap; }
+.air-label-below { display: none; }
+.air-editing .air-label-below { display: block; text-align: right; margin-top: var(--size-4-1); line-height: 1.2; }
 /* no AI text below (deleted / Revert picked): underline at the bottom, tall enough for the buttons */
 .air-editing .air-has-acts {
   display: flex;
